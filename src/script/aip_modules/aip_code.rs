@@ -34,7 +34,7 @@ pub fn init_module(lua: &Lua, _runtime: &crate::runtime::Runtime) -> Result<Tabl
 /// ```
 ///
 /// Takes a language extension and content string, and returns a formatted comment line
-/// appropriate for that language.
+/// appropriate for that language. Supports multi-line content by splitting on newlines.
 ///
 /// ### Arguments
 ///
@@ -43,10 +43,10 @@ pub fn init_module(lua: &Lua, _runtime: &crate::runtime::Runtime) -> Result<Tabl
 ///
 /// ### Returns
 ///
-/// - `string`: A string representing the commented line without a trailing newline.
+/// - `string`: A string representing the commented line(s) without a trailing newline.
 ///
 /// ```ts
-/// string  // A string representing the commented line without a trailing newline.
+/// string  // A string representing the commented line(s) without a trailing newline.
 /// ```
 ///
 /// ### Error
@@ -61,14 +61,60 @@ pub fn init_module(lua: &Lua, _runtime: &crate::runtime::Runtime) -> Result<Tabl
 fn comment_line(_lua: &Lua, (lang_ext, comment_content): (String, String)) -> mlua::Result<String> {
 	// Normalize the language extension by trimming and converting to lowercase.
 	let ext = lang_ext.trim().to_lowercase();
-	let comment = match ext.as_str() {
-		"lua" | "sql" => format!("-- {comment_content}"),
-		"html" => format!("<!-- {comment_content} -->"),
-		"css" | "pcss" => format!("/* {comment_content} */"),
-		"py" => format!("# {comment_content}"),
-		_ => format!("// {comment_content}"),
+
+	let lines: Vec<&str> = comment_content.lines().collect();
+
+	let first_line = if lines.is_empty() { "" } else { lines[0] };
+
+	let result = match ext.as_str() {
+		"lua" | "sql" => {
+			if lines.len() <= 1 {
+				format!("-- {first_line}")
+			} else {
+				lines.iter().map(|line| format!("-- {line}")).collect::<Vec<_>>().join("\n")
+			}
+		}
+		"html" => {
+			if lines.len() <= 1 {
+				format!("<!-- {first_line} -->")
+			} else {
+				let mut result = String::from("<!--\n");
+				for line in lines {
+					result.push_str(&format!("{line}\n"));
+				}
+				result.push_str("-->");
+				result
+			}
+		}
+		"css" | "pcss" => {
+			if lines.len() <= 1 {
+				format!("/* {first_line} */")
+			} else {
+				let mut result = String::from("/*\n");
+				for line in lines {
+					result.push_str(&format!("{line}\n"));
+				}
+				result.push_str("*/");
+				result
+			}
+		}
+		"py" => {
+			if lines.len() <= 1 {
+				format!("# {first_line}")
+			} else {
+				lines.iter().map(|line| format!("# {line}")).collect::<Vec<_>>().join("\n")
+			}
+		}
+		_ => {
+			if lines.len() <= 1 {
+				format!("// {first_line}")
+			} else {
+				lines.iter().map(|line| format!("// {line}")).collect::<Vec<_>>().join("\n")
+			}
+		}
 	};
-	Ok(comment)
+
+	Ok(result)
 }
 
 // region:    --- Tests
@@ -107,6 +153,35 @@ mod tests {
 				res_str, *expected,
 				"Failed for lang_ext: {lang} with content: {content}"
 			);
+		}
+		Ok(())
+	}
+
+	#[tokio::test]
+	async fn test_code_comment_line_multi_line() -> Result<()> {
+		// -- Setup & Fixtures
+		let lua = setup_lua(super::init_module, "code").await?;
+
+		let multi_line_content = "Line 1\nLine 2\nLine 3";
+
+		// Define test cases as tuples: (language extension, expected result)
+		let test_cases = [
+			("rs", "// Line 1\n// Line 2\n// Line 3"),
+			("lua", "-- Line 1\n-- Line 2\n-- Line 3"),
+			("sql", "-- Line 1\n-- Line 2\n-- Line 3"),
+			("html", "<!--\nLine 1\nLine 2\nLine 3\n-->"),
+			("css", "/*\nLine 1\nLine 2\nLine 3\n*/"),
+			("pcss", "/*\nLine 1\nLine 2\nLine 3\n*/"),
+			("py", "# Line 1\n# Line 2\n# Line 3"),
+			("js", "// Line 1\n// Line 2\n// Line 3"),
+		];
+
+		// -- Exec & Check
+		for (lang, expected) in test_cases.iter() {
+			let script = format!("return aip.code.comment_line({lang:?}, {multi_line_content:?})");
+			let res = eval_lua(&lua, &script)?;
+			let res_str = res.as_str().ok_or("Expected a string result")?;
+			assert_eq!(res_str, *expected, "Failed multi-line test for lang_ext: {lang}");
 		}
 		Ok(())
 	}
