@@ -107,18 +107,27 @@ impl<'a> MdSectionIter<'a> {
 	/// Retrieves the next `MdSection` that matches the section filters, if any.
 	fn next_section(&mut self) -> Option<MdSection> {
 		// -- Helper function to close and return the section
+
 		fn close_section(
 			current_captured_content: &mut Option<Vec<Cow<str>>>,
 			current_captured_heading: &mut Option<MdHeading>,
 			add_new_line: bool,
 		) -> Option<MdSection> {
-			current_captured_content.take().map(|mut content| {
+			let content = current_captured_content.take().map(|mut content| {
 				if add_new_line {
 					content.push("".into());
 				}
-				let content = content.join("\n");
-				MdSection::new(content, current_captured_heading.take())
-			})
+				content.join("\n")
+			});
+
+			if current_captured_heading.is_some() {
+				Some(MdSection::new(
+					content.unwrap_or("".to_string()),
+					current_captured_heading.take(),
+				))
+			} else {
+				content.map(|content| MdSection::new(content, current_captured_heading.take()))
+			}
 		}
 
 		// -- Helper closures to look in the filters
