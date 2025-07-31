@@ -434,6 +434,10 @@ first heading content
 
 second heading content"#;
 
+	const FX_MD_03: &str = r#"# A
+# B
+# C"#;
+
 	// endregion: --- consts
 
 	// TODO: Need to fix with the last Heading `# Heading three` has empty content (it wil give 4 sections and not 5)
@@ -474,6 +478,21 @@ second heading content"#;
 		// -- Check
 		// Note: Since no filter, all section will be captured separatly
 		assert_eq!(sections.len(), 3, "Should have only 3 sections");
+
+		Ok(())
+	}
+
+	#[test]
+	fn test_md_section_iter_no_filter_with_md_03() -> Result<()> {
+		// -- Setup & Fixtures
+		let fx_md = FX_MD_03;
+
+		// -- Exec
+		let sec_iter = MdSectionIter::from_str(fx_md, None)?;
+		let sections = sec_iter.collect::<Vec<_>>();
+
+		// -- Check
+		assert_eq!(sections.len(), 3, "Should have 3 sections");
 
 		Ok(())
 	}
