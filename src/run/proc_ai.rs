@@ -231,7 +231,7 @@ async fn process_send_to_genai(
 
 	let content = content
 		.into_iter()
-		.filter_map(|c| c.into_joined_texts())
+		.filter_map(|c| c.into_text())
 		.collect::<Vec<_>>()
 		.join("\n\n");
 
